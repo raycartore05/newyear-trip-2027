@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New Year family road trip</title>
+<meta name="claude:search" content="A two-day family road trip planner with a highlighted overall budget calculator, an animated route map and stop-by-stop cards with ratings, tips and links to photos and video walkthroughs. Like a travel itinerary or trip planner with a cost estimator.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root{
+    --bg:#f6f4ef; --card:#fff; --ink:#1f2a2e; --muted:#5f6b70; --line:#e4e0d6;
+    --d1:#0e7c86; --d2:#d9622b; --gold:#f2b705; --hi:#0b3d45;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+  header{background:linear-gradient(135deg,#0b3d45,#0e7c86);color:#fff;padding:28px 20px 70px}
+  header .wrap{max-width:1100px;margin:auto}
+  header h1{margin:0 0 4px;font-size:clamp(1.5rem,4vw,2.3rem)}
+  header p{margin:0;opacity:.9}
+  .wrap{max-width:1100px;margin:auto;padding:0 16px}
+  .budget{margin-top:-52px;background:var(--card);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.12);padding:22px;display:grid;grid-template-columns:1fr 1.3fr;gap:24px;border:3px solid var(--gold)}
+  .total-box{background:#fff8dc;border-radius:14px;padding:18px;text-align:center;display:flex;flex-direction:column;justify-content:center}
+  .total-box .lbl{font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:.8rem}
+  .total-box .big{font-size:clamp(2.4rem,7vw,3.6rem);font-weight:800;color:var(--hi);line-height:1.1;margin:6px 0}
+  .total-box .sub{font-size:.9rem;color:var(--muted)}
+  .people{display:flex;gap:10px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+  .people label{font-size:.85rem;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+  .people input{width:48px;font:inherit;border:1px solid var(--line);border-radius:6px;padding:2px 4px;margin-left:4px}
+  table{width:100%;border-collapse:collapse;font-size:.95rem}
+  td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+  td.amt{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+  td small{color:var(--muted);display:block;font-size:.78rem}
+  td input{width:80px;font:inherit;text-align:right;border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+  tr.tot td{border-bottom:none;font-weight:800;font-size:1.05rem;color:var(--hi)}
+  .tag{display:inline-block;font-size:.7rem;padding:1px 7px;border-radius:99px;background:#eef6f7;color:var(--d1);margin-left:4px;font-weight:600}
+  .tag.est{background:#fdf0e8;color:var(--d2)}
+  h2{margin:34px 0 12px;font-size:1.4rem}
+  .maprow{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+  #map{height:480px;border-radius:16px;border:1px solid var(--line);z-index:1}
+  .controls{background:var(--card);border-radius:16px;border:1px solid var(--line);padding:16px}
+  .tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+  .tabs button{flex:1;font:inherit;font-weight:600;border:2px solid var(--line);background:#fff;border-radius:10px;padding:8px;cursor:pointer}
+  .tabs button.on{color:#fff}
+  .tabs button[data-d="all"].on{background:var(--hi);border-color:var(--hi)}
+  .tabs button[data-d="1"].on{background:var(--d1);border-color:var(--d1)}
+  .tabs button[data-d="2"].on{background:var(--d2);border-color:var(--d2)}
+  .play{width:100%;font:inherit;font-weight:700;border:none;border-radius:10px;padding:10px;background:var(--gold);color:#3a2c00;cursor:pointer;margin-bottom:12px}
+  .legs{list-style:none;margin:0;padding:0;font-size:.9rem}
+  .legs li{padding:6px 0;border-bottom:1px dashed var(--line);display:flex;justify-content:space-between;gap:8px}
+  .legs li span:last-child{color:var(--muted);white-space:nowrap}
+  .gmaps{display:block;margin-top:10px;text-align:center;font-weight:600;color:var(--d1)}
+  .day{margin-top:8px}
+  .dayhead{display:flex;align-items:center;gap:10px;margin:28px 0 10px}
+  .dayhead .pill{color:#fff;font-weight:700;border-radius:99px;padding:4px 12px}
+  .stops{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  .stop{background:var(--card);border-radius:16px;border:1px solid var(--line);padding:16px;position:relative;cursor:pointer;transition:transform .15s,box-shadow .15s}
+  .stop:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.08)}
+  .stop.active{outline:3px solid var(--gold)}
+  .stop .time{font-weight:800;font-size:.85rem}
+  .stop h3{margin:2px 0 4px;font-size:1.15rem}
+  .stars{color:var(--gold);letter-spacing:1px;font-size:1.05rem}
+  .stars .r{color:var(--ink);font-weight:700;margin-left:4px;letter-spacing:0;font-size:.9rem}
+  .stars .n{color:var(--muted);font-size:.8rem;letter-spacing:0}
+  .stop p{margin:8px 0;font-size:.93rem}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .meta span{font-size:.78rem;background:#f1efe9;border-radius:8px;padding:2px 8px}
+  .links{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .links a{font-size:.82rem;font-weight:600;text-decoration:none;border-radius:8px;padding:6px 10px;background:#eef6f7;color:var(--hi)}
+  .links a:hover{background:#d9eef0}
+  .tip{font-size:.85rem;background:#fffbea;border-left:4px solid var(--gold);padding:6px 10px;border-radius:6px;margin-top:8px}
+  .drive{font-size:.85rem;color:var(--muted);padding:2px 4px 2px 18px;margin:-4px 0 2px;border-left:3px dotted var(--line)}
+  .checklist{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 20px}
+  .checklist label{display:block;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer}
+  .checklist label:last-child{border-bottom:none}
+  footer{color:var(--muted);font-size:.8rem;padding:30px 16px 40px;max-width:1100px;margin:auto}
+  .num{display:inline-flex;width:26px;height:26px;border-radius:50%;color:#fff;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+  .car{font-size:26px;line-height:26px}
+  @media (max-width:820px){.budget,.maprow{grid-template-columns:1fr}#map{height:360px}}
+</style>
+</head>
+<body>
+
+<header><div class="wrap">
+  <h1>🚙 New Year Family Road Trip</h1>
+  <p>Fri 1 – Sat 2 January 2027 · Hamilton → Wairere Falls → Rotorua → Taupō → Home · 2012 Hyundai Santa Fe diesel</p>
+</div></header>
+
+<div class="wrap">
+
+<!-- ============ BUDGET ============ -->
+<section class="budget" id="budget">
+  <div class="total-box">
+    <div class="lbl">Estimated total for the trip</div>
+    <div class="big" id="grand">$0</div>
+    <div class="sub" id="range">range</div>
+    <div class="people">
+      <label>Adults (16+) <input type="number" id="adults" min="0" max="9" value="5"></label>
+      <label>Kids (5–15) <input type="number" id="kids" min="0" max="9" value="0"></label>
+    </div>
+    <div class="sub" style="margin-top:10px">Change the numbers or the orange boxes and the total updates.</div>
+  </div>
+  <div>
+    <table>
+      <tr><td>⛽ Diesel, whole trip incl. drive home<small id="s-fuel"></small></td><td class="amt" id="c-fuel"></td></tr>
+      <tr><td>🛣️ Road user charges (RUC)<small>$76 per 1,000 km</small></td><td class="amt" id="c-ruc"></td></tr>
+      <tr><td>🌋 Wai-O-Tapu tickets<small id="s-wai"></small></td><td class="amt" id="c-wai"></td></tr>
+      <tr><td>🏮 Redwoods Nightlights<small id="s-nl"></small></td><td class="amt" id="c-nl"></td></tr>
+      <tr><td>🛏️ Rotorua stay, 1 night <span class="tag est">your estimate</span><small>New Year is peak season, so book early</small></td><td class="amt">$<input type="number" id="accom" value="350" step="10"></td></tr>
+      <tr><td>🍽️ Food and snacks <span class="tag est">your estimate</span><small>Dinner, breakfast, lunch and treats for 5</small></td><td class="amt">$<input type="number" id="food" value="300" step="10"></td></tr>
+      <tr><td>Wairere Falls, Redwoods forest, Huka Falls, Lake Taupō <span class="tag">FREE</span></td><td class="amt">$0</td></tr>
+      <tr class="tot"><td>TOTAL</td><td class="amt" id="c-tot"></td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ============ MAP ============ -->
+<h2>🗺️ Our route</h2>
+<div class="maprow">
+  <div id="map"></div>
+  <div class="controls">
+    <div class="tabs">
+      <button data-d="all" class="on">Both days</button>
+      <button data-d="1">Day 1</button>
+      <button data-d="2">Day 2</button>
+    </div>
+    <button class="play" id="play">▶ Play the drive</button>
+    <ul class="legs" id="legs"></ul>
+    <a class="gmaps" id="gm1" target="_blank" rel="noopener">Open Day 1 in Google Maps ↗</a>
+    <a class="gmaps" id="gm2" target="_blank" rel="noopener">Open Day 2 in Google Maps ↗</a>
+  </div>
+</div>
+
+<!-- ============ ITINERARY ============ -->
+<h2>📍 Stop by stop</h2>
+<div id="itinerary"></div>
+
+<h2>✅ To do before we go</h2>
+<div class="checklist">
+  <label><input type="checkbox" id="chk1"> Book Rotorua accommodation for Fri 1 Jan</label>
+  <label><input type="checkbox" id="chk2"> Book a Redwoods Nightlights time slot (about 9:00pm, after sunset)</label>
+  <label><input type="checkbox" id="chk3"> Buy Wai-O-Tapu tickets online (card only, no cash on site)</label>
+  <label><input type="checkbox" id="chk4"> Check the RUC balance on the Santa Fe covers about 400 km</label>
+  <label><input type="checkbox" id="chk5"> Fill the tank in Hamilton (half a tank is enough for the trip)</label>
+  <label><input type="checkbox" id="chk6"> Pack togs and towels (Lake Taupō), walking shoes, sunscreen, water</label>
+  <label><input type="checkbox" id="chk7"> Check the NZTA Journey Planner on the morning of each day</label>
+</div>
+
+</div>
+
+<footer>
+Distances and drive times are from OpenStreetMap routing. The start point is shown as Rototuna rather than an exact address. Star ratings are Google Maps ratings, checked December 2026. Ticket prices are from each attraction's website, checked December 2026, and diesel is the Gaspy national average of about $2.65/L on 20 Dec 2026, rounded up to $2.70. Accommodation and food are placeholders, so change them to your own numbers. Check prices and opening hours again before you go.
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* ---------------- DATA ---------------- */
+const HOME = "Rototuna North, Hamilton";
+const STOPS = [
+  {id:"home1", day:1, time:"12:30 PM", name:"Home – Rototuna", lat:-37.7390, lng:175.2892, home:true,
+   desc:"Leave after lunch. Fill up in Hamilton if the tank is under half."},
+  {id:"wair", day:1, time:"1:30 PM", name:"Wairere Falls Track, near Matamata", lat:-37.7372, lng:175.8627,
+   rating:4.6, reviews:348, cost:"Free", stay:"About 1.5 hours",
+   desc:"The highest waterfall in the North Island – 153 m of water pouring off the Kaimai Range. The track winds through native forest over moss-covered boulders, past rock pools and small cascades and across footbridges, then climbs stairs to a viewing platform facing the falls. It reopened in November 2026 after a big upgrade.",
+   tip:"About 45 minutes each way to the lookout. Rocky in places with stairs – wear proper shoes and bring water. Don't go during or after heavy rain (rockfall risk). Free car park and toilets at Goodwin Road.",
+   q:"Wairere Falls track Matamata", site:"https://www.doc.govt.nz/parks-and-recreation/places-to-go/bay-of-plenty/places/kaimai-mamaku-conservation-park/things-to-do/tracks/wairere-falls-track/"},
+  {id:"red", day:1, time:"4:15 PM", name:"Redwoods Forest, Rotorua", lat:-38.1566, lng:176.2730,
+   rating:4.6, reviews:14672, cost:"Forest free · Nightlights paid", stay:"Afternoon + evening",
+   desc:"A forest of giant redwood trees, more than 100 years old. Walk the free forest trails this afternoon, then check in and have dinner. After dark, come back for Nightlights: 700 m of swing bridges high in the trees, lit with glowing lanterns.",
+   tip:"Book a Nightlights time about 9:00pm. Sunset is around 8:40pm and it's most magical once it's fully dark.",
+   q:"Redwoods Treewalk Nightlights Rotorua", site:"https://www.treewalk.co.nz/"},
+  {id:"wai", day:2, time:"9:45 AM", name:"Wai-O-Tapu Thermal Wonderland", lat:-38.3583, lng:176.3690,
+   rating:4.6, reviews:8865, cost:"Adult $51.56 · Child $18.94", stay:"About 2–2.5 hours",
+   desc:"The most colourful geothermal park in New Zealand: the orange-rimmed Champagne Pool, the yellow-green Devil's Bath, bubbling mud and steaming craters. The day starts with the Lady Knox Geyser shooting 10–20 m into the air.",
+   tip:"Be there by 9:45am for the 10:15am geyser. Drive to the geyser site first, then come back to walk the park. It can smell of sulphur (eggs). Card only.",
+   q:"Wai-O-Tapu Champagne Pool Lady Knox Geyser", site:"https://www.waiotapu.co.nz/plan-your-visit/"},
+  {id:"huka", day:2, time:"1:00 PM", name:"Huka Falls", lat:-38.6486, lng:176.0900,
+   rating:4.8, reviews:13519, cost:"Free", stay:"30–45 min",
+   desc:"New Zealand's most visited natural attraction. The whole Waikato River squeezes through a narrow gorge and explodes over the falls in an unreal turquoise colour. There's a footbridge right over the rapids and short paths to the lookouts.",
+   tip:"Free parking. Easy sealed paths, fine for everyone. Great family photo spot from the footbridge.",
+   q:"Huka Falls Taupo", site:"https://exploretaupo.co.nz/huka-falls/"},
+  {id:"taupo", day:2, time:"1:45 PM", name:"Lake Taupō lakefront", lat:-38.687, lng:176.07,
+   cost:"Free", stay:"About 1.5 hours",
+   desc:"Lunch by New Zealand's biggest lake, with views to the mountains on a clear day. Walk the lakefront, have a paddle or swim, and the kids can play in the lakeside playground.",
+   tip:"Lots of cafés along Tongariro Street. Leave by about 3:30pm to be home before dinner.",
+   q:"Lake Taupo lakefront", site:"https://www.lovetaupo.com/"},
+  {id:"home2", day:2, time:"5:30 PM", name:"Home – Rototuna", lat:-37.7390, lng:175.2892, home:true,
+   desc:"About 2 hours from Taupō via SH1. Plan a toilet stop at Tīrau or Cambridge."}
+];
+const LEGS = [
+  {day:1, from:"Home", to:"Wairere Falls", km:68.6, min:60},
+  {day:1, from:"Wairere Falls", to:"Redwoods, Rotorua", km:83.4, min:71},
+  {day:1, from:"Around Rotorua", to:"(motel, dinner, Nightlights)", km:10, min:20},
+  {day:2, from:"Rotorua", to:"Wai-O-Tapu", km:38.6, min:40},
+  {day:2, from:"Wai-O-Tapu", to:"Huka Falls", km:56.3, min:67},
+  {day:2, from:"Huka Falls", to:"Taupō", km:5.5, min:9},
+  {day:2, from:"Taupō", to:"Home", km:156.9, min:124}
+];
+const ROUTE1 = [[175.289219,-37.739046],[175.337459,-37.715524],[175.337965,-37.708958],[175.38949,-37.710584],[175.402566,-37.714649],[175.410833,-37.698002],[175.423109,-37.689824],[175.438977,-37.69507],[175.469066,-37.671291],[175.528066,-37.658176],[175.588028,-37.630039],[175.595708,-37.621355],[175.604428,-37.631473],[175.615311,-37.632001],[175.646398,-37.652633],[175.660798,-37.651838],[175.67743,-37.670987],[175.726636,-37.654603],[175.785164,-37.661567],[175.805291,-37.695974],[175.821749,-37.691715],[175.849113,-37.714551],[175.862672,-37.737216],[175.858063,-37.730675],[175.85043,-37.74562],[175.853519,-37.754255],[175.848031,-37.779295],[175.856371,-37.796753],[175.856395,-37.811187],[175.869481,-37.821785],[175.871332,-37.843758],[175.866731,-37.85421],[175.892184,-37.87981],[175.872391,-37.899631],[175.849582,-37.90473],[175.831787,-37.930733],[175.834854,-37.97577],[175.844877,-37.991087],[175.870506,-38.000748],[175.895382,-37.998804],[175.923462,-38.005717],[175.9723,-38.02985],[176.051315,-38.038303],[176.100951,-38.065037],[176.122335,-38.07178],[176.144616,-38.07068],[176.1601,-38.07596],[176.175439,-38.072957],[176.192442,-38.087066],[176.214199,-38.089242],[176.235197,-38.136372],[176.256991,-38.140063],[176.265229,-38.149931],[176.277079,-38.147899],[176.28068,-38.149965],[176.273071,-38.15652]];
+const ROUTE2 = [[176.273071,-38.15652],[176.277367,-38.148106],[176.245551,-38.166846],[176.259968,-38.207947],[176.296866,-38.228612],[176.321486,-38.263463],[176.377202,-38.310242],[176.375248,-38.328214],[176.39632,-38.340551],[176.371038,-38.355099],[176.381829,-38.368128],[176.372592,-38.369188],[176.371177,-38.358134],[176.39632,-38.340551],[176.372821,-38.321429],[176.357076,-38.363153],[176.319623,-38.414022],[176.316487,-38.458953],[176.290587,-38.48614],[176.293917,-38.508792],[176.245992,-38.559149],[176.124717,-38.597636],[176.120173,-38.611214],[176.089529,-38.626024],[176.088875,-38.648069],[176.069662,-38.686927],[176.024376,-38.582999],[176.051747,-38.534226],[176.060011,-38.43366],[176.050385,-38.401605],[176.014883,-38.393341],[176.001248,-38.377578],[176.003305,-38.333421],[175.963948,-38.300939],[175.89747,-38.278742],[175.887264,-38.263558],[175.878484,-38.267491],[175.848035,-38.245624],[175.821115,-38.206502],[175.75015,-38.153126],[175.723455,-38.098838],[175.663841,-38.0582],[175.660359,-37.975225],[175.670073,-37.943934],[175.628528,-37.952083],[175.588135,-37.945624],[175.47511,-37.870396],[175.405312,-37.867097],[175.343373,-37.817643],[175.349029,-37.798016],[175.306829,-37.747808],[175.289219,-37.739046]].map(p=>[p[1],p[0]]);
+const R1 = ROUTE1.map(p=>[p[1],p[0]]);
+const COLORS = {1:"#0e7c86", 2:"#d9622b"};
+
+/* ---------------- BUDGET ---------------- */
+const TOTAL_KM = LEGS.reduce((s,l)=>s+l.km,0);
+const FUEL = TOTAL_KM*0.085*2.70, RUC = TOTAL_KM*0.076;
+const money = n => "$"+Math.round(n).toLocaleString("en-NZ");
+function calc(){
+  const g=id=>document.getElementById(id); const a = Math.max(0,+g('adults').value||0), k = Math.max(0,+g('kids').value||0);
+  // Wai-O-Tapu: individual vs family pass (2 adults + up to 3 kids)
+  let wai = a*51.56 + k*18.94, waiNote = `${a} adult × $51.56 + ${k} child × $18.94`;
+  if (a>=2 && k>=1){ const fam = 126.26 + (a-2)*51.56 + Math.max(0,k-3)*18.94;
+    if (fam<wai){ wai=fam; waiNote = "Family pass (2 adults + up to 3 kids) $126.26" + (a>2?` + ${a-2} extra adult`:"") + (k>3?` + ${k-3} extra child`:""); } }
+  // Nightlights: $45–55 adult, $28–35 child, family (2A + up to 3C) $135–170
+  let nlLo = a*45 + k*28, nlHi = a*55 + k*35;
+  if (a>=2 && k>=1){ const fl = 135+(a-2)*45+Math.max(0,k-3)*28, fh = 170+(a-2)*55+Math.max(0,k-3)*35; if(fh<nlHi){nlLo=fl;nlHi=fh;} }
+  const nlMid = (nlLo+nlHi)/2;
+  const ac = +g('accom').value||0, fd = +g('food').value||0;
+  const tot = FUEL+RUC+wai+nlMid+ac+fd;
+  set("c-fuel",money(FUEL)); set("s-fuel",`${Math.round(TOTAL_KM)} km × 8.5 L/100 km = ${(TOTAL_KM*0.085).toFixed(1)} L at $2.70/L`); set("c-ruc",money(RUC));
+  set("c-wai",money(wai)); set("s-wai",waiNote);
+  set("c-nl",money(nlMid)); set("s-nl",`${money(nlLo)}–${money(nlHi)} depending on time slot (mid-point shown)`);
+  set("c-tot",money(tot)); set("grand",money(tot));
+  set("range",`about ${money(tot-(nlMid-nlLo))} – ${money(tot+(nlHi-nlMid))} · travel only (fuel + RUC): ${money(FUEL+RUC)}`);
+}
+function set(id,t){document.getElementById(id).textContent=t}
+["adults","kids","accom","food"].forEach(id=>document.getElementById(id).addEventListener("input",calc));
+calc();
+
+/* ---------------- ITINERARY CARDS ---------------- */
+function stars(r){ return `<span style="position:relative;display:inline-block;color:#ddd">★★★★★<span style="position:absolute;left:0;top:0;overflow:hidden;white-space:nowrap;width:${r/5*100}%;color:#f2b705">★★★★★</span></span>`; }
+const enc = encodeURIComponent;
+function dir(dest){ return `https://www.google.com/maps/dir/?api=1&origin=${enc(HOME)}&destination=${dest.lat},${dest.lng}&travelmode=driving`; }
+const itin = document.getElementById("itinerary");
+[1,2].forEach(d=>{
+  const head = document.createElement("div"); head.className="dayhead";
+  head.innerHTML = `<span class="pill" style="background:${COLORS[d]}">Day ${d}</span><strong>${d===1?"Friday 1 January · Wairere Falls & Redwoods (overnight Rotorua)":"Saturday 2 January · Wai-O-Tapu, Huka Falls, Taupō, home"}</strong>`;
+  itin.appendChild(head);
+  const grid = document.createElement("div"); grid.className="stops"; itin.appendChild(grid);
+  const dayLegs = LEGS.filter(l=>l.day===d && !l.from.startsWith("Around"));
+  STOPS.filter(s=>s.day===d).forEach((s,i)=>{
+    const c = document.createElement("div"); c.className="stop"; c.id="card-"+s.id;
+    c.style.borderTop = `5px solid ${COLORS[d]}`;
+    let html = `<div class="time" style="color:${COLORS[d]}">${s.time}</div><h3>${s.home?"🏠 ":""}${s.name}</h3>`;
+    if (s.rating) html += `<div class="stars">${stars(s.rating)}<span class="r">${s.rating}</span> <span class="n">(${s.reviews.toLocaleString()} Google reviews)</span></div>`;
+    html += `<p>${s.desc}</p>`;
+    if (s.cost) html += `<div class="meta"><span>💲 ${s.cost}</span><span>⏱️ ${s.stay}</span></div>`;
+    if (s.tip) html += `<div class="tip">💡 ${s.tip}</div>`;
+    if (s.q) html += `<div class="links">
+        <a target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=${enc(s.q)}">📷 Photos</a>
+        <a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${enc(s.q+" walkthrough")}">▶️ Video walkthrough</a>
+        <a target="_blank" rel="noopener" href="${s.site}">ℹ️ Official info</a>
+        <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lng}">📍 Map</a>
+      </div>`;
+    c.innerHTML = html;
+    c.addEventListener("click", e=>{ if(e.target.tagName!=="A") focusStop(s.id); });
+    grid.appendChild(c);
+    const leg = dayLegs[i + (d===2?1:0)];
+    if (leg && i < STOPS.filter(x=>x.day===d).length-1){
+      const dv = document.createElement("div"); dv.className="drive";
+      dv.textContent = `🚙 ${leg.km.toFixed(0)} km · about ${leg.min>=60?Math.floor(leg.min/60)+" h "+(leg.min%60)+" min":leg.min+" min"} drive to next stop`;
+      c.appendChild(dv);
+    }
+  });
+});
+
+/* ---------------- MAP ---------------- */
+const map = L.map("map",{scrollWheelZoom:false});
+map.getContainer().style.background="#e8efe4";
+let fallback=false;
+const tiles=L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap contributors"}).addTo(map);
+tiles.on("tileerror",()=>{ if(fallback) return; fallback=true; map.removeLayer(tiles);
+L.circle([-38.075,176.265],{radius:5200,color:"#7fb3d5",fillColor:"#a9cfe8",fillOpacity:.9,weight:1}).addTo(map);
+L.circle([-38.80,175.90],{radius:15000,color:"#7fb3d5",fillColor:"#a9cfe8",fillOpacity:.9,weight:1}).addTo(map);
+[["Hamilton",-37.787,175.279],["Cambridge",-37.884,175.47],["Tīrau",-37.977,175.757],["Putāruru",-38.05,175.78],["Rotorua",-38.137,176.25],["Taupō",-38.69,176.07],["Lake Rotorua",-38.06,176.27],["Lake Taupō",-38.82,175.90]].forEach(([t,la,ln])=>L.marker([la,ln],{interactive:false,icon:L.divIcon({className:"",html:`<span style="font:600 12px system-ui;color:#4a5a5f;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff">${t}</span>`,iconSize:[0,0],iconAnchor:[-6,6]})}).addTo(map));
+});
+const line1 = L.polyline(R1,{color:COLORS[1],weight:5,opacity:.85}).addTo(map);
+const line2 = L.polyline(ROUTE2,{color:COLORS[2],weight:5,opacity:.85,dashArray:"1 0"}).addTo(map);
+const markers = {};
+let n=0;
+STOPS.forEach(s=>{
+  if (s.id==="home2") return;
+  n++;
+  const icon = L.divIcon({className:"",html:s.home?`<span class="num" style="background:#333">🏠</span>`:`<span class="num" style="background:${COLORS[s.day]}">${n-1}</span>`,iconSize:[26,26],iconAnchor:[13,13]});
+  const pop = `<strong>${s.name}</strong><br>${s.home?"Start and finish":`Day ${s.day} · ${s.time}`}${s.rating?`<br>${stars(s.rating)} ${s.rating}`:""}`;
+  markers[s.id] = L.marker([s.lat,s.lng],{icon}).addTo(map).bindPopup(pop);
+  markers[s.id].on("click",()=>highlight(s.id));
+});
+markers.home2 = markers.home1;
+function fitDay(d){
+  if (d==="1") map.fitBounds(line1.getBounds(),{padding:[30,30]});
+  else if (d==="2") map.fitBounds(line2.getBounds(),{padding:[30,30]});
+  else map.fitBounds(line1.getBounds().extend(line2.getBounds()),{padding:[30,30]});
+  line1.setStyle({opacity: d==="2"?0.2:0.85}); line2.setStyle({opacity: d==="1"?0.2:0.85});
+  renderLegs(d);
+}
+function renderLegs(d){
+  const ul = document.getElementById("legs"); ul.innerHTML="";
+  const sel = LEGS.filter(l=>d==="all"||String(l.day)===d);
+  sel.forEach(l=>{ const li=document.createElement("li");
+    li.innerHTML=`<span><b style="color:${COLORS[l.day]}">D${l.day}</b> ${l.from} → ${l.to}</span><span>${l.km.toFixed(0)} km</span>`; ul.appendChild(li); });
+  const km = sel.reduce((s,l)=>s+l.km,0);
+  const li=document.createElement("li"); li.style.fontWeight="700";
+  li.innerHTML=`<span>Total ${d==="all"?"trip":"Day "+d}</span><span>${km.toFixed(0)} km · ${(km*0.085).toFixed(1)} L · ${money(km*0.085*2.7)}</span>`; ul.appendChild(li);
+}
+document.querySelectorAll(".tabs button").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.remove("on")); b.classList.add("on"); fitDay(b.dataset.d);
+}));
+function highlight(id){
+  document.querySelectorAll(".stop").forEach(c=>c.classList.remove("active"));
+  const c=document.getElementById("card-"+id); if(c){c.classList.add("active");}
+}
+function focusStop(id){
+  const s=STOPS.find(x=>x.id===id); map.setView([s.lat,s.lng],13,{animate:true});
+  markers[id].openPopup(); highlight(id);
+  document.getElementById("map").scrollIntoView({behavior:"smooth",block:"center"});
+}
+const gURL = pts => `https://www.google.com/maps/dir/${pts.map(enc).join("/")}`;
+document.getElementById("gm1").href = gURL([HOME,"-37.7372,175.8627","-38.1566,176.2730"]);
+document.getElementById("gm2").href = gURL(["-38.1566,176.2730","-38.3583,176.3690","-38.6486,176.0900","-38.687,176.07",HOME]);
+
+/* animated drive */
+let playing=false;
+document.getElementById("play").addEventListener("click",()=>{
+  if (playing) return; playing=true;
+  document.querySelector('.tabs button[data-d="all"]').click();
+  const all = R1.concat(ROUTE2.slice(1)), split = R1.length;
+  // densify for smooth motion
+  const pts=[]; for(let i=0;i<all.length-1;i++){const [a,b]=[all[i],all[i+1]];const steps=Math.max(2,Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/0.004));for(let k=0;k<steps;k++)pts.push([a[0]+(b[0]-a[0])*k/steps,a[1]+(b[1]-a[1])*k/steps,i<split-1?1:2]);}
+  pts.push([...all[all.length-1],2]);
+  line1.setStyle({opacity:.15}); line2.setStyle({opacity:.15});
+  const t1=L.polyline([],{color:COLORS[1],weight:6}).addTo(map), t2=L.polyline([],{color:COLORS[2],weight:6}).addTo(map);
+  const car=L.marker(pts[0],{icon:L.divIcon({className:"",html:'<span class="car">🚙</span>',iconSize:[26,26],iconAnchor:[13,13]}),zIndexOffset:1000}).addTo(map);
+  const stopsOrder=["wair","red","wai","huka","taupo","home2"]; let next=0; let i=0;
+  const btn=document.getElementById("play"); btn.textContent="Driving…";
+  (function step(){
+    const p=pts[i]; car.setLatLng(p); (p[2]===1?t1:t2).addLatLng(p);
+    if(p[2]===2 && t2.getLatLngs().length===1) t1.addLatLng(p);
+    const s=STOPS.find(x=>x.id===stopsOrder[next]);
+    if(s && map.distance(p,[s.lat,s.lng])<600){ markers[s.id].openPopup(); highlight(s.id); next++; i++; return setTimeout(step,1100); }
+    i++; if(i<pts.length) requestAnimationFrame(()=>setTimeout(step,12));
+    else { btn.textContent="▶ Play the drive again"; playing=false; setTimeout(()=>{map.removeLayer(t1);map.removeLayer(t2);map.removeLayer(car);line1.setStyle({opacity:.85});line2.setStyle({opacity:.85});},2500); }
+  })();
+});
+fitDay("all");
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
